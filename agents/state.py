@@ -11,7 +11,7 @@ class AgentState(TypedDict, total=False):
     # Input
     gene_input: str                     # Raw user input: symbol or Ensembl ID
 
-    # After normalizer
+    # After resolve_ids
     gene_ids: dict                      # {symbol, ensembl_id, uniprot_id, entrez_id}
 
     # After collector

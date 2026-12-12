@@ -34,7 +34,7 @@ class TestOpenTargetsCollector:
                             {
                                 "disease": {"id": "EFO_0001071", "name": "lung adenocarcinoma"},
                                 "score": 0.95,
-                                "datatypeScores": [{"componentId": "genetic_association", "score": 0.8}],
+                                "datatypeScores": [{"id": "genetic_association", "score": 0.8}],
                             }
                         ]
                     },
@@ -65,6 +65,38 @@ class TestOpenTargetsCollector:
 
         assert result["disease_associations"] == []
         assert result["drug_interactions"] == []
+
+    def test_collect_handles_null_phase_and_mechanism(self):
+        from sources.open_targets import OpenTargetsCollector
+
+        mock_data = {
+            "target": {
+                "id": "ENSG00000146648",
+                "approvedSymbol": "EGFR",
+                "tractability": None,
+                "knownDrugs": {
+                    "rows": [
+                        {
+                            "drug": {"id": "CHEMBL999", "name": "test_compound"},
+                            "phase": None,
+                            "mechanismOfAction": None,
+                            "drugType": "small molecule",
+                        }
+                    ]
+                },
+                "associatedDiseases": None,
+            }
+        }
+
+        collector = OpenTargetsCollector()
+        with patch.object(collector, "_graphql", return_value=mock_data):
+            result = collector.collect("ENSG00000146648", "EGFR")
+
+        assert result["disease_associations"] == []
+        assert len(result["drug_interactions"]) == 1
+        di = result["drug_interactions"][0]
+        assert di.approved is False
+        assert di.interaction_type == "unknown"
 
 
 class TestStringDBCollector:
@@ -143,3 +175,70 @@ class TestPharosCollector:
             result = collector.collect("ENSG00000FAKE", "FAKE")
 
         assert result["pharos_tdl"] == "Tdark"
+
+    def test_collect_handles_null_properties_and_ligands(self):
+        from sources.pharos import PharosCollector
+
+        mock_data = {
+            "target": {
+                "name": "Test Gene",
+                "sym": "TEST1",
+                "tdl": "Tbio",
+                "fam": None,
+                "ligands": None,
+                "properties": None,
+            }
+        }
+
+        collector = PharosCollector()
+        with patch.object(collector, "_graphql", return_value=mock_data):
+            result = collector.collect("ENSG00000000001", "TEST1")
+
+        assert result["pharos_tdl"] == "Tbio"
+        assert result["is_membrane"] is False
+        assert result["is_secreted"] is False
+        assert result["approved_ligands"] == []
+
+
+class TestDGIdbCollector:
+    def test_parse_handles_nan_fields_safely(self):
+        import pandas as pd
+        from sources.dgidb import DGIdbCollector
+
+        df = pd.DataFrame([
+            {
+                "drug_name": "compound_a",
+                "drug_concept_id": float("nan"),
+                "interaction_types": float("nan"),
+                "drug_approved": float("nan"),
+            },
+            {
+                "drug_name": float("nan"),
+                "drug_concept_id": "CHEMBL123",
+                "interaction_types": "inhibitor",
+                "drug_approved": True,
+            },
+        ])
+
+        collector = DGIdbCollector()
+        interactions = collector._parse(df, "EGFR")
+
+        assert len(interactions) == 1
+        assert interactions[0].drug_name == "compound_a"
+        assert interactions[0].drug_chembl_id == ""
+        assert interactions[0].interaction_type == "unknown"
+        assert interactions[0].approved is False
+
+
+class TestHarmonizomeCollector:
+    def test_collect_records_errors_on_failure(self):
+        from sources.harmonizome import HarmonizomeCollector
+
+        collector = HarmonizomeCollector()
+        with patch.object(collector, "_get", side_effect=RuntimeError("API down")):
+            result = collector.collect("ENSG00000146648", "EGFR")
+
+        assert "error" in result
+        assert "API down" in result["error"]
+        assert result["pathways"] == []
+        assert result["drug_interactions"] == []

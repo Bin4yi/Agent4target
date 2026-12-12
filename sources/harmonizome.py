@@ -29,25 +29,26 @@ class HarmonizomeCollector(BaseCollector):
         pathways: list[dict] = []
         drug_interactions: list[DrugInteraction] = []
         gene_family = ""
+        fetch_errors: list[str] = []
 
         # --- Gene family ---
         try:
-            gene_data = self._get(f"{API_BASE}/gene/{gene_symbol}").json()
-            families = gene_data.get("hgncRootFamilies", [])
-            if families:
-                gene_family = families[0].get("name", "")
-        except Exception:
-            pass
+            gene_data = self._get(f"{API_BASE}/gene/{gene_symbol}").json() or {}
+            families = gene_data.get("hgncRootFamilies") or []
+            if families and isinstance(families[0], dict):
+                gene_family = families[0].get("name") or ""
+        except Exception as exc:
+            fetch_errors.append(f"gene_family: {exc}")
 
         # --- Pathways (KEGG + BioCarta) ---
         for dataset in PATHWAY_DATASETS:
             try:
                 url = f"{API_BASE}/association"
                 params = {"gene": gene_symbol, "dataset": dataset, "cursor": 0}
-                data = self._get(url, params=params).json()
+                data = self._get(url, params=params).json() or {}
                 source_tag = "kegg" if "KEGG" in dataset else "biocarta"
-                for item in data.get("up", {}).get("list", []):
-                    raw_name = item.get("geneSet", {}).get("name", "")
+                for item in (data.get("up") or {}).get("list") or []:
+                    raw_name = ((item or {}).get("geneSet") or {}).get("name") or ""
                     # Format: "pathway name/Dataset Name"
                     pathway_name = raw_name.split("/")[0].strip().title()
                     if pathway_name:
@@ -57,17 +58,17 @@ class HarmonizomeCollector(BaseCollector):
                             "pathway_name": pathway_name,
                             "source": source_tag,
                         })
-            except Exception:
-                pass
+            except Exception as exc:
+                fetch_errors.append(f"pathways({dataset}): {exc}")
 
         # --- DrugBank drug interactions ---
         try:
             url = f"{API_BASE}/association"
             params = {"gene": gene_symbol, "dataset": DRUG_DATASET, "cursor": 0}
-            data = self._get(url, params=params).json()
+            data = self._get(url, params=params).json() or {}
             seen: set[str] = set()
-            for item in data.get("up", {}).get("list", []):
-                raw_name = item.get("geneSet", {}).get("name", "")
+            for item in (data.get("up") or {}).get("list") or []:
+                raw_name = ((item or {}).get("geneSet") or {}).get("name") or ""
                 drug_name = raw_name.split("/")[0].strip()
                 if drug_name and drug_name.lower() not in seen:
                     seen.add(drug_name.lower())
@@ -78,12 +79,15 @@ class HarmonizomeCollector(BaseCollector):
                         approved=False,            # Cannot determine from Harmonizome
                         source="harmonizome_drugbank",
                     ))
-        except Exception:
-            pass
+        except Exception as exc:
+            fetch_errors.append(f"drugbank: {exc}")
 
-        return {
+        result: dict[str, Any] = {
             "pathways": pathways,
             "drug_interactions": drug_interactions,
             "gene_family": gene_family,
             "source": self.SOURCE_NAME,
         }
+        if fetch_errors:
+            result["error"] = "; ".join(fetch_errors)
+        return result

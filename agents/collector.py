@@ -58,9 +58,9 @@ def _kg_fast_path(gene_ids: dict, driver) -> dict[str, Any] | None:
 
 def collect_agent(state: AgentState, config: dict | None = None) -> AgentState:
     """LangGraph node function: populates state['evidence_raw']."""
-    gene_ids = state.get("gene_ids", {})
+    gene_ids = state.get("gene_ids") or {}
     ensembl_id = gene_ids.get("ensembl_id", "")
-    gene_symbol = gene_ids.get("symbol", state.get("gene_input", ""))
+    gene_symbol = gene_ids.get("symbol") or state.get("gene_input", "")
     errors = list(state.get("errors", []))
 
     # Try KG fast path first
@@ -72,7 +72,7 @@ def collect_agent(state: AgentState, config: dict | None = None) -> AgentState:
         evidence_raw["neo4j_cache"] = kg_data
     else:
         # Live API calls — run in parallel
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(COLLECTORS)) as pool:
             futures = {
                 name: pool.submit(collector.collect, ensembl_id, gene_symbol)
                 for name, collector in COLLECTORS.items()

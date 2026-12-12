@@ -130,3 +130,56 @@ class TestPipelineEndToEnd:
         assert egfr_scores["overall"] > tdark_scores["overall"], (
             f"EGFR {egfr_scores['overall']:.3f} should beat Tdark {tdark_scores['overall']:.3f}"
         )
+
+    def test_resolve_ids_runs_before_collect_in_graph(self, egfr_bundle):
+        """Compiled LangGraph pipeline must resolve ensembl_id before collect_agent calls OpenTargetsCollector."""
+        from pipeline.graph import build_pipeline
+        import agents.collector as collector_mod
+
+        mygene_resp = MagicMock()
+        mygene_resp.raise_for_status = MagicMock()
+        mygene_resp.json.return_value = {
+            "hits": [
+                {
+                    "symbol": "EGFR",
+                    "ensembl": {"gene": "ENSG00000146648"},
+                    "uniprot": {"Swiss-Prot": "P00533"},
+                    "entrezgene": 1956,
+                }
+            ]
+        }
+
+        seen_ot_args: list[tuple[str, str]] = []
+
+        def fake_ot_collect(ensembl_id: str, gene_symbol: str):
+            seen_ot_args.append((ensembl_id, gene_symbol))
+            return {
+                "disease_associations": egfr_bundle.disease_associations,
+                "drug_interactions": egfr_bundle.drug_interactions,
+                "source": "open_targets",
+            }
+
+        fake_collectors = {
+            "open_targets": MagicMock(collect=fake_ot_collect),
+            "string_db": MagicMock(collect=lambda eid, sym: {"ppi_neighbors": egfr_bundle.ppi_neighbors, "source": "string_db"}),
+            "dgidb": MagicMock(collect=lambda eid, sym: {"drug_interactions": [], "source": "dgidb"}),
+            "pharos": MagicMock(collect=lambda eid, sym: {"pharos_tdl": "Tclin", "is_membrane": True, "is_secreted": False, "source": "pharos"}),
+            "depmap": MagicMock(collect=lambda eid, sym: {"depmap": egfr_bundle.depmap, "source": "depmap"}),
+            "harmonizome": MagicMock(collect=lambda eid, sym: {"pathways": [], "drug_interactions": [], "gene_family": "Receptor kinases", "source": "harmonizome"}),
+        }
+
+        pipeline = build_pipeline()
+        with (
+            patch("requests.get", return_value=mygene_resp),
+            patch.object(collector_mod, "COLLECTORS", fake_collectors),
+            patch("config.settings.settings.llm_api_key", ""),
+        ):
+            final_state = pipeline.invoke(
+                {"gene_input": "EGFR", "errors": []},
+                config={"configurable": {"neo4j_driver": None}},
+            )
+
+        assert seen_ot_args == [("ENSG00000146648", "EGFR")]
+        assert final_state["report"] is not None
+        assert final_state["report"].ensembl_id == "ENSG00000146648"
+        assert final_state["report"].gene_symbol == "EGFR"

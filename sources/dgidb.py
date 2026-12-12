@@ -3,8 +3,18 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
+
 from .base import BaseCollector
 from schema.evidence import DrugInteraction
+
+
+def _parse_approved(val: Any) -> bool:
+    if pd.isna(val):
+        return False
+    if isinstance(val, str):
+        return val.strip().lower() in {"true", "1", "yes"}
+    return bool(val)
 
 
 class DGIdbCollector(BaseCollector):
@@ -33,10 +43,19 @@ class DGIdbCollector(BaseCollector):
 
         seen = set()
         for _, row in df.iterrows():
-            drug_name = str(row.get("drug_name", row.get("drug", ""))).strip()
-            chembl_id = str(row.get("drug_concept_id", row.get("chembl_id", ""))).strip()
-            interaction_type = str(row.get("interaction_types", row.get("interaction_type", "unknown"))).strip()
-            approved = bool(row.get("drug_approved", row.get("approved", False)))
+            raw_name = row.get("drug_name", row.get("drug"))
+            drug_name = str(raw_name).strip() if pd.notna(raw_name) else ""
+            if not drug_name:
+                continue
+
+            raw_chembl = row.get("drug_concept_id", row.get("chembl_id"))
+            chembl_id = str(raw_chembl).strip() if pd.notna(raw_chembl) else ""
+
+            raw_type = row.get("interaction_types", row.get("interaction_type"))
+            type_str = str(raw_type).strip() if pd.notna(raw_type) else ""
+            interaction_type = type_str or "unknown"
+
+            approved = _parse_approved(row.get("drug_approved", row.get("approved")))
 
             key = (drug_name.lower(), gene_symbol.lower())
             if key in seen:

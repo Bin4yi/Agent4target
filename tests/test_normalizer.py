@@ -39,6 +39,41 @@ class TestNormalizer:
         assert ids["ensembl_id"] == "ENSG00000146648"
         assert ids["uniprot_id"] == "P00533"
 
+    def test_resolves_handles_empty_lists_and_none_entrez(self):
+        from unittest.mock import MagicMock
+        from agents.normalizer import _resolve_gene_ids
+
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = {
+            "hits": [
+                {
+                    "symbol": "TEST1",
+                    "ensembl": [],
+                    "uniprot": {"Swiss-Prot": []},
+                    "entrezgene": None,
+                }
+            ]
+        }
+
+        with patch("requests.get", return_value=resp):
+            ids = _resolve_gene_ids("TEST1")
+
+        assert ids["symbol"] == "TEST1"
+        assert ids["ensembl_id"] == ""
+        assert ids["uniprot_id"] is None
+        assert ids["entrez_id"] is None
+
+    def test_resolve_ids_agent_populates_state(self):
+        from agents.normalizer import resolve_ids_agent
+
+        with patch("requests.get", side_effect=_mock_mygene_get):
+            result = resolve_ids_agent({"gene_input": "EGFR", "errors": []})
+
+        assert result["gene_ids"]["ensembl_id"] == "ENSG00000146648"
+        assert result["gene_ids"]["symbol"] == "EGFR"
+        assert result["errors"] == []
+
     def test_deduplicates_ppi_neighbors(self):
         from agents.normalizer import _dedup_ppi
 

@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Any
-
-import redis
+from typing import TYPE_CHECKING, Any
 
 from config.settings import settings
+
+if TYPE_CHECKING:
+    import redis
 
 
 class RedisCache:
@@ -20,6 +21,7 @@ class RedisCache:
     @property
     def client(self) -> redis.Redis:
         if self._client is None:
+            import redis
             self._client = redis.from_url(settings.redis_url, decode_responses=True)
         return self._client
 

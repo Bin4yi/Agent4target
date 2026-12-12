@@ -9,8 +9,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
 from config.settings import settings
 from schema.report import TargetReport
 from scoring.pagerank import get_tclin_seed_nodes
@@ -22,6 +20,7 @@ from .health import check_all
 class Orchestrator:
     def __init__(self):
         check_all(raise_on_failure=True)
+        from neo4j import GraphDatabase
         self.driver = GraphDatabase.driver(
             settings.neo4j_uri,
             auth=(settings.neo4j_user, settings.neo4j_password),

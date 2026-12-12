@@ -59,11 +59,16 @@ class OpenTargetsCollector(BaseCollector):
         target = data.get("target")
         if not target:
             print(f"[open_targets] WARNING: no target found for ensemblId={ensembl_id} ({gene_symbol})")
-            return {"disease_associations": [], "drug_interactions": [], "tractability": []}
+            return {
+                "disease_associations": [],
+                "drug_interactions": [],
+                "tractability": [],
+                "source": self.SOURCE_NAME,
+            }
 
-        disease_assocs = self._parse_diseases(target.get("associatedDiseases", {}).get("rows", []))
-        drug_ints = self._parse_drugs(target.get("knownDrugs", {}).get("rows", []))
-        tractability = target.get("tractability", [])
+        disease_assocs = self._parse_diseases((target.get("associatedDiseases") or {}).get("rows") or [])
+        drug_ints = self._parse_drugs((target.get("knownDrugs") or {}).get("rows") or [])
+        tractability = target.get("tractability") or []
 
         return {
             "disease_associations": disease_assocs,
@@ -74,18 +79,20 @@ class OpenTargetsCollector(BaseCollector):
 
     def _parse_diseases(self, rows: list[dict]) -> list[DiseaseAssociation]:
         results = []
-        for row in rows:
-            disease = row.get("disease", {})
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            disease = row.get("disease") or {}
             evidence_types = [
                 d["id"]
-                for d in row.get("datatypeScores", [])
-                if d.get("score", 0) > 0
+                for d in (row.get("datatypeScores") or [])
+                if isinstance(d, dict) and d.get("id") and (d.get("score") or 0) > 0
             ]
             results.append(
                 DiseaseAssociation(
-                    disease_id=disease.get("id", ""),
-                    disease_name=disease.get("name", ""),
-                    score=float(row.get("score", 0.0)),
+                    disease_id=disease.get("id") or "",
+                    disease_name=disease.get("name") or "",
+                    score=float(row.get("score") or 0.0),
                     evidence_types=evidence_types,
                 )
             )
@@ -94,18 +101,30 @@ class OpenTargetsCollector(BaseCollector):
     def _parse_drugs(self, rows: list[dict]) -> list[DrugInteraction]:
         results = []
         seen = set()
-        for row in rows:
-            drug = row.get("drug", {})
-            chembl_id = drug.get("id", "")
-            if chembl_id in seen:
+        for row in rows or []:
+            if not isinstance(row, dict):
                 continue
-            seen.add(chembl_id)
-            approved = int(row.get("phase", 0)) >= 4
+            drug = row.get("drug") or {}
+            chembl_id = drug.get("id") or ""
+            drug_name = drug.get("name") or ""
+            dedup_key = chembl_id or drug_name.lower()
+            if not dedup_key or dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+
+            raw_phase = row.get("phase")
+            try:
+                phase = int(raw_phase) if raw_phase is not None else 0
+            except (TypeError, ValueError):
+                phase = 0
+            approved = phase >= 4
+
+            interaction_type = row.get("mechanismOfAction") or "unknown"
             results.append(
                 DrugInteraction(
-                    drug_name=drug.get("name", ""),
+                    drug_name=drug_name,
                     drug_chembl_id=chembl_id,
-                    interaction_type=row.get("mechanismOfAction", "unknown"),
+                    interaction_type=interaction_type,
                     approved=approved,
                     source=self.SOURCE_NAME,
                 )
