@@ -1,12 +1,18 @@
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent4target"
 version = "0.1.0"
 description = "Agent-based drug target identification with Personalized PageRank"
 requires-python = ">=3.11"
+
+[project.scripts]
+agent4target = "main:cli"
+
+[tool.setuptools.packages.find]
+include = ["agents*", "benchmark*", "config*", "gui*", "kg*", "pipeline*", "schema*", "scoring*", "sources*", "utils*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

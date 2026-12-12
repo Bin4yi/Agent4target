@@ -24,6 +24,7 @@ langchain-core>=0.2.0
 # ML / Graph
 networkx>=3.0
 scikit-learn>=1.4.0
+scipy>=1.12.0
 numpy>=1.26.0
 pandas>=2.2.0
 
@@ -40,4 +41,3 @@ respx>=0.21.0
 # GUI
 streamlit>=1.35.0
 plotly>=5.20.0
-dgipy

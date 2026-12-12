@@ -34,7 +34,7 @@ class TestOpenTargetsCollector:
                             {
                                 "disease": {"id": "EFO_0001071", "name": "lung adenocarcinoma"},
                                 "score": 0.95,
-                                "datatypeScores": [{"componentId": "genetic_association", "score": 0.8}],
+                                "datatypeScores": [{"id": "genetic_association", "score": 0.8}],
                             }
                         ]
                     },

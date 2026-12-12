@@ -77,6 +77,6 @@ class PharosCollector(BaseCollector):
             pvalue = prop.get("value", "").lower()
             if "secreted" in ptype or "secreted" in pvalue:
                 is_secreted = True
-            if "membrane" in ptype or "transmembrane" in pvalue:
+            if "membrane" in ptype or "membrane" in pvalue:
                 is_membrane = True
         return is_secreted, is_membrane

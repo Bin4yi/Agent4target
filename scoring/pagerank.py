@@ -7,9 +7,12 @@ ML model learned, but computed directly on the graph with full interpretability.
 """
 from __future__ import annotations
 
-from neo4j import Driver
+from typing import TYPE_CHECKING
 
 from config.settings import settings
+
+if TYPE_CHECKING:
+    from neo4j import Driver
 
 
 GDS_GRAPH_NAME = "ppi-graph"

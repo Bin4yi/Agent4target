@@ -61,8 +61,15 @@ def _dedup_ppi(neighbors: list[PPINeighbor]) -> list[PPINeighbor]:
     best: dict[str, PPINeighbor] = {}
     for n in neighbors:
         key = n.gene_symbol.upper()
-        if key not in best or n.confidence > best[key].confidence:
+        if key not in best:
             best[key] = n
+        elif n.confidence > best[key].confidence:
+            canonical = (
+                n.gene_symbol
+                if best[key].gene_symbol.islower() and not n.gene_symbol.islower()
+                else best[key].gene_symbol
+            )
+            best[key] = n.model_copy(update={"gene_symbol": canonical})
     return sorted(best.values(), key=lambda x: x.confidence, reverse=True)
 
 
